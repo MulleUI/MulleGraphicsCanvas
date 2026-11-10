@@ -1,41 +1,41 @@
 # Gradient limitations
 
-Status: open, partially resolved  
+Status: linear multi stop gradients are supported end to end  
 Date: 2026-11-10  
-Components: `MulleGraphicsCanvas`, `MulleCG`, `mulle-nanovg` (GL backend)  
-Reproducer: `mulle-nanovg/demo/src/main-linux-gl-stops.c`
+Components: `MulleGraphicsCanvas`, `MulleCG`, `MulleCGNanovg`, `mulle-nanovg` (GL backend)  
+Reproducers: `demo/src/main-kitchen-sink.m` (gradients panel), `mulle-nanovg/demo/src/main-linux-gl-stops.c`
 
 ## Summary
 
-Canvas gradients are limited to two colors, because `MulleGraphicsCanvasPaint`
-keeps only `_innerColor`/`_outerColor`, and MulleCG's gradient function table
-entries pass exactly two colors down to the backend. Everything else in
-`addColorStop:` is discarded (`MulleGraphicsCanvasPaint.m`, offsets other than
-0.0 and 1.0 are ignored).
+Canvas gradients used to be limited to two colors: `MulleGraphicsCanvasPaint`
+kept only `_innerColor`/`_outerColor`, and MulleCG's gradient function table
+entries passed exactly two colors down to the backend.
 
-A multi stop linear gradient now exists one layer down, in the nanovg GL
-backend, and is verified visually. It is **not** yet reachable from
-MulleGraphicsCanvas, and it does **not** by itself give HTML5 canvas parity:
-radial gradients with an offset inner circle, conic gradients and
-gradient-filled text are still missing.
+That is fixed for **linear** gradients. `addColorStop:` keeps every stop, the
+stops travel through MulleCG into the nanovg GL backend, which bakes them into
+a cached 1D lookup texture that the gradient shader samples. Two stop
+gradients still take the old analytic `mix()` path, unchanged in cost and
+precision.
+
+Radial, box and conic gradients are still two color, and gradient filled text
+is still unsupported. Those are postponed, not planned away.
 
 | Requirement                            | State                                        |
 | -------------------------------------- | -------------------------------------------- |
-| Linear gradient, N stops               | done in nanovg GL, not wired into MulleCG    |
-| Stop interpolation (premultiplied sRGB) | done                                         |
-| Hard stops (coincident offsets)        | done                                         |
-| Gradient fills and strokes             | done                                         |
-| Radial, concentric only                | possible today (2 colors), not stops-aware   |
+| Linear gradient, N stops               | supported (Canvas -> MulleCG -> nanovg GL)   |
+| Stop interpolation (premultiplied sRGB) | supported                                    |
+| Hard stops (coincident offsets)        | supported                                    |
+| Gradient fills and strokes             | supported                                    |
+| Radial / box gradient, N stops          | not supported, collapses to first/last stop  |
 | Radial, offset inner circle (cone)     | missing, needs new shader math               |
 | Conic gradient                         | missing everywhere                           |
 | Gradient filled text                   | missing, nanovg text path ignores paints     |
 | Degenerate linear gradient paints nothing | missing, we paint a fallback ramp         |
-| Backends other than GL                 | missing (rlgl, Vulkan, D3D11)                |
+| Backends other than GL                 | fall back to two colors                      |
 
-## The multi stop linear paint (implemented)
+## How it works
 
-`mulle-nanovg` grew a paint type that samples its colors from a 1D lookup
-table instead of mixing two colors:
+### mulle-nanovg (GL)
 
 ```c
 int      nvgCreateGradientLUT(NVGcontext *ctx,
@@ -48,162 +48,283 @@ NVGpaint nvgLinearGradientLUT(NVGcontext *ctx,
 ```
 
 - `nvgCreateGradientLUT` bakes the stops into a `width x 1` premultiplied RGBA
-  image. Colors are premultiplied and interpolated in straight sRGB byte
-  space, which is what the HTML5 spec asks for. The ramp is sampled at texel
-  centers, so the GPU's own linear filtering reproduces it.
+  image. Colors are premultiplied and interpolated in sRGB byte space, which
+  is what the HTML5 spec asks for. The ramp is sampled at texel centers, so
+  the GPU's own linear filtering reproduces it.
 - Coincident offsets produce hard stops: a zero length segment jumps to the
   upper color.
 - `nvgLinearGradientLUT` uses the same geometry math as `nvgLinearGradient`
   (axis aligned transform, `extent`, `feather`), so the shader's existing
   ramp parameter `d` is reused unchanged.
-- The paint stores the LUT in a new `NVGpaint.gradientImage` field. The fill
-  fragment shader has one new branch, paint type `NSVG_SHADER_FILLGRADLUT`
-  (6), which reads `texture(tex, vec2(d, 0.5))` and multiplies the LUT color
-  by `innerCol` (tint and global alpha) exactly like the image branch does.
-- No fragment uniform layout change was needed: the LUT rides on the existing
-  `tex` sampler and `call->image`. That matters because the non-UBO GL path
-  packs uniforms into `frag[11]` with fixed `#define` indices, and GLES2
-  cannot index arrays dynamically.
+- The paint stores the LUT in `NVGpaint.gradientImage`. The fill fragment
+  shader has one new branch, paint type `NSVG_SHADER_FILLGRADLUT` (6), which
+  reads `texture(tex, vec2(d, 0.5))` and multiplies the LUT color by
+  `innerCol` (tint and global alpha), like the image branch does.
+- No fragment uniform layout change: the LUT rides on the existing `tex`
+  sampler and `call->image`. That matters because the non-UBO GL path packs
+  uniforms into `frag[11]` with fixed `#define` indices, and GLES2 cannot
+  index arrays dynamically.
 - A paint without `gradientImage` still compiles to the old
-  `mix(innerCol, outerCol, d)`. Two color gradients are unchanged in cost,
-  output and precision.
+  `mix(innerCol, outerCol, d)`.
 
-Verified with `mulle-nanovg/demo/src/main-linux-gl-stops.c`, which writes
-`demo/gradient-stops.png`: 5 stop horizontal, 7 stop vertical, 2 stop
-reference, 3 stop diagonal with alpha, hard stops, and a 5 stop gradient
-stroke.
+### MulleCG
 
-## HTML5 canvas gap analysis
+- `CGFunctionTable` grew `setFillLinearGradientStops` and
+  `setStrokeLinearGradientStops`, taking `CGColor *colors`, `CGFloat
+  *locations`, `NSUInteger count`.
+- `CGContextSetFillLinearGradientStops` / `CGContextSetStrokeLinearGradientStops`
+  are the inline front ends. If a backend has no stops entry, they fall back
+  to `colors[0]` and `colors[count - 1]`, so a missing backend degrades to
+  two colors instead of failing.
+- `_CGMultiColorGradient` (`CGGradient+CGPaintable.m`) no longer collapses to
+  `startColor`/`endColor`: it forwards all stops, after applying the paint
+  alpha to every color. Note that `_CGMultiColorGradient` positions its stops
+  with the first at 0.0 and the last at 1.0, inner locations from the stored
+  array.
+- The null backend traces the new calls.
 
-### Covered by the LUT paint
+### MulleCGNanovg
 
-- `createLinearGradient(x0, y0, x1, y1)` with any number of `addColorStop`
-  calls and arbitrary offsets.
-- Interpolation between adjacent stops in premultiplied sRGB.
-- Hard stops at coincident offsets.
-- Transparent stops.
-- Fill and stroke, current user space at paint time, `globalAlpha`.
+- `_setFillLinearGradientStops` / `_setStrokeLinearGradientStops` resolve the
+  stops to a LUT image and set a `mvgLinearGradientLUT` paint.
+- LUT images are cached **by content** (colors + locations), 16 entries, least
+  recently used evicted and its texture deleted. A 16 stop gradient animation
+  reuses one texture instead of uploading one per frame.
+- LUT width is 256 texels. Because the cache is keyed by content, mutating a
+  gradient object produces a new LUT, so the cache never serves stale colors.
+- Known caveat: the cache is keyed by the backend context pointer and has no
+  context destruction hook. If a context is deleted and a new one happens to
+  get the same address, a cached image id could be reused in the new context.
+  Single context programs are unaffected. Fixing this needs a purge call from
+  the backend context teardown, or a generation counter per context.
 
-### Missing: radial with a non concentric inner circle
+### MulleGraphicsCanvas
 
-`createRadialGradient(x0, y0, r0, x1, y1, r1)` allows the inner circle to be
-offset and to have a different radius, producing a cone-like ramp. nanovg's
-radial gradient is concentric only (`cx, cy, inr, outr`, encoded as an extent
-plus radius and evaluated with `sdroundrect`). The cone case cannot be
-expressed with that SDF; it needs its own per-pixel solution of
+- `MulleGraphicsCanvasPaint` stores its stops (`struct
+  MulleGraphicsCanvasPaintStop`, sorted by offset, stable for equal offsets),
+  keeps `innerColor`/`outerColor` in sync with the first and last stop for the
+  two color fallback, and frees the array in `dealloc`.
+- `applyFillToContext:`/`applyStrokeToContext:` use the analytic two color
+  path for up to 2 stops and the stops entry for more. Up to 16 stops are
+  passed from the stack, more are allocated temporarily.
+- Accessors `numberOfColorStops`, `offsetOfColorStopAtIndex:` and
+  `colorOfColorStopAtIndex:` were added for tests and the JS bridge.
 
-    |P - C(t)| = r(t),  C(t) = C0 + t*(C1 - C0),  r(t) = r0 + t*(r1 - r0)
-
-which is a quadratic in `t`. The concentric case (`x0 == x1 && y0 == y1`, or
-`r0 == r1` with coincident centers) keeps working with the current math.
-
-### Missing: conic gradients
-
-`createConicGradient(startAngle, x, y)` has no counterpart in nanovg, MulleCG
-or Canvas (no symbol containing "conic" in any of the three). It needs a new
-paint type whose ramp parameter is `atan2` based, plus LUT sampling.
-
-### Missing: gradient filled text
-
-Text is rendered through the triangles path (`NSVG_SHADER_IMG`,
-`NSVG_SHADER_CLEARTYPE`, `NSVG_SHADER_EMOJI`), which only uses `innerCol`. The
-fill shader never runs for glyphs, so `setFillPaint:` + `fillTextUTF8String:`
-cannot be gradient filled today. Options: a gradient branch for the text
-shader, or render text to an alpha mask and composite the gradient through it
-(the same mask texture that path clipping needs).
-
-### Missing: degenerate linear gradient semantics
-
-Per spec, if `x0 == x1 && y0 == y1` the gradient paints nothing. Our path
-takes the `d < 0.0001` fallback (vertical direction, zero length) and paints a
-ramp. This has to be handled in MulleCG/Canvas by not producing a paint at
-all; the shader should not grow a special case for it.
-
-### Precision and fidelity caveats
+## Fidelity caveats
 
 - A LUT samples a piecewise linear function at texel centers and the GPU
   interpolates between them, so the function is reproduced exactly inside a
   segment, but every kink is smeared over one texel. At 256 texels over a
   1000 px gradient a hard stop becomes a roughly 4 px blend. HTML5 is exact.
-  Mitigations: default to 512 or 1024 texels (4 KB, negligible), and/or snap
-  stop positions to texel edges while building the LUT.
+  Mitigations: raise the LUT width, and/or snap stop positions to texel edges
+  while building the LUT.
 - The LUT is 8 bit per channel, which is no worse than the framebuffer, but it
   does not improve on it either. Very long, very subtle ramps can band; the
   analytic 2 stop path cannot.
-- Keep the analytic path for 2 stops so the common case stays exact and free.
+- Two stops never take the LUT path, so the common case stays exact and free.
 
 ## Work remaining
 
 ### mulle-nanovg (GL first)
 
-1. Optional: `nvgRadialGradientLUT` and `nvgBoxGradientLUT`. The shader branch
-   is already shared, these are geometry wrappers only (`box` is genuinely
-   useful, the concentric `radial` too).
-2. Two circle radial paint type with offset inner circle (see formula above).
-3. Conic paint type.
-4. LUT precision: texel size default and/or stop edge snapping.
+1. `nvgRadialGradientLUT` and `nvgBoxGradientLUT`. The shader branch is already
+   shared, these are geometry wrappers only. The box gradient is useful, the
+   concentric radial too.
+2. Two circle radial paint type with offset inner circle. Needs a per pixel
+   solution of `|P - C(t)| = r(t)` with `C(t) = C0 + t*(C1 - C0)` and
+   `r(t) = r0 + t*(r1 - r0)`, i.e. a quadratic in `t`.
+3. Conic paint type, ramp parameter `atan2`.
+4. LUT precision: texel width and/or stop edge snapping.
 5. Parity for `nanovg_rlgl.h`, `nanovg_vk.h` (needs SPIR-V `fill.frag.inc`
    regeneration) and the D3D11 blobs. Until then a LUT paint renders flat
-   white there, so it must not be used outside GL.
-
-### MulleCG
-
-6. Stops carrying paint or gradient object: the function table entries
-   `setFillLinearGradient`/`setStrokeLinearGradient` and the radial/box
-   variants take exactly two colors, so there is nowhere to put a stop table.
-   Either add stops carrying entry points or pass the `CGGradient` down.
-   `CGGradient.h` currently documents the two color limitation in its own
-   header comment: "The CGGradient currently is just two colors, though the
-   interface allows more, due to limitations in nanovg."
-7. LUT caching: build one LUT per distinct (colors, offsets) gradient and
-   reuse it, instead of uploading a texture per fill. Invalidate when a
-   `CGGradient` is mutated by a later `addColorStop:`.
-8. Fallback for backends without LUT support (`null`, and until 5 is done the
-   Vulkan/rlgl/D3D11 backends): collapse to the first and last stop, and
-   document it.
-9. Degenerate gradient handling and stop validation (offsets outside 0.0 ...
-   1.0 are an error in the canvas API).
+   white there. `MulleCGNanovg` only puts a LUT in a GL paint, so other
+   backends currently never see one, but the guard is by backend, not by
+   capability.
 
 ### MulleGraphicsCanvas
 
-10. `MulleGraphicsCanvasPaint` needs stop storage (`addColorStop:` currently
-    drops everything but 0.0 and 1.0) and must apply the stops paint in
-    `applyFillToContext:`/`applyStrokeToContext:`.
-11. Gradient object lifetime: canvas gradients are live objects, so a stop
-    added after the first use must affect subsequent paints. That is a cache
-    invalidation problem, not a render problem.
-12. `fillTextUTF8String:` with a paint, once text can take a gradient.
+6. Radial and box gradients: `MulleGraphicsCanvasPaint` already collects all
+   stops for them too, but they are applied with `innerColor`/`outerColor`
+   only. Anything beyond two stops is silently collapsed to first/last. Either
+   extend the API once the backend has radial/box LUT paints, or clamp/report.
+7. Gradient filled text (nanovg text goes through the triangles path and only
+   uses `innerCol`). Needs either a gradient branch for the text shader or a
+   mask composite. Path clipping via a mask texture now exists, see
+   `dox/PATH-CLIPPING.md`; gradient filled text can build on it, but the text
+   paint itself is still the open part.
 
-### Path clipping (shared prerequisite for gradient text)
-
-13. There is no path clipping in MulleCG (only `CGContextScissor`,
-    `CGContextIntersectScissor`, `CGContextResetScissor`), so a mask texture
-    plus `CGCompositeOperationDestinationIn` is the route for both path
-    clipping and gradient filled text.
-
-## Verification status
-
-- `mulle-nanovg/demo/src/main-linux-gl-stops.c` compiles warning free and was
-  run headless with `xvfb-run`; the output PNG was inspected and is correct.
-- The demo project's own `mulle-sde craft` fails at link for every demo,
-  independent of this work: `libfreetyped.a` is linked after `-lpng -lz`, so
-  `png_set_longjmp_fn` and `inflateEnd` stay unresolved. The checking run used
-  a manually linked binary.
-- `mulle-sde check` and `mulle-sde craft` in `mulle-nanovg` can currently fail
-  in sourcetree sync: the entry `src/stb_image_resize2.h` deletes the file and
-  re-fetches `https://raw.githubusercontent.com/nothings/stb/master/stb_image_resize2.h`,
-  which returns 404 on all URL variants (other stb files return 200). The file
-  was restored from git; the sourcetree URL needs fixing before the next
-  clean/sync.
-- Nothing was verified in MulleGraphicsCanvas itself, because the stops are not
-  wired up yet.
-
-## Open decisions
+### Open decisions
 
 - Is HTML5 conic gradient in scope, or is linear plus radial enough for now?
 - Radial: is the offset inner circle in scope, or only concentric?
-- Gradient filled text: through a shader branch or through the mask composite?
+- Gradient filled text: shader branch or mask composite?
 - LUT width default, and whether hard stops must be pixel exact.
 - Does Canvas have to run on Vulkan/rlgl/D3D11, or is GL/GLES the only target?
-- Whether `CGGradient` becomes the stops carrying public type, or Canvas keeps
-  its own gradient paint.
+- Whether `CGGradient`'s public API should gain an explicit stops entry point.
+
+## Open: specks on the path start corner
+
+The multi stop pills in `demo/src/main-kitchen-sink.m` draw a one pixel wide arc
+of greenish specks along their top left rounded corner, about eight pixels per
+pill, values from `(20, 211, 37)` up to `(14, 255, 31)`. Two colour gradients in
+the same panel are clean. It is visible in `demo/kitchen-sink.png` at
+`x=456..461,y=253..261` (left pill) and `x=648..653,y=253..261` (right pill).
+
+Measured with the demo binary and `magick ... rgb:` pixel dumps:
+
+- Forcing the `NSVG_SHADER_FILLGRADLUT` branch to output opaque red turns the
+  specks red, so those fragments really do run the LUT branch.
+- An all grey LUT reproduces the identical green, and the two pills (which use
+  two different LUTs) show *identical* values at the same relative position,
+  `(14, 255, 31)` at both `x=456,y=261` and `x=648,y=261`. The value is
+  therefore not a texel of either LUT.
+- Building the context without `NVG_ANTIALIAS` removes them completely, and the
+  same multi stop fill on a plain rectangle (no rounded corners) is clean, so
+  the specks come from the anti aliasing fringe strip along the corner arc.
+- Moving both pills 40 points down moves the specks with them, so they are bound
+  to the corner geometry, not to something else that happens to sit there. This
+  mattered because the signature `(11, 255, 27)` looks like a ClearType subpixel
+  value, and the font atlas is the other RGBA texture in the frame.
+- Rewriting the gradient coordinate (dropping the 1e5 box, `pt.y / extent.y`, a
+  NaN safe `clamp`), guarding `strokeAlpha` against NaN, and changing the
+  `sdroundrect` form all leave the pixels byte for byte unchanged.
+- Only two LUT draws happen per frame, each with a correct 256x1 RGBA texture
+  and a white tint (`innerCol`), so the paint and texture state are right.
+- Filling the same rounded rect again with an opaque colour afterwards removes
+  most of the green. That is the overlay's own opaque interior covering the
+  pill, leaving the anti aliased ring outside it, not evidence of an earlier
+  draw: in `glnvg__convexFill` the fan is drawn first and the fringe strip after
+  it, so the fringe sits on top.
+
+The demo's backend is `mulle-aex-gl`, which is not a GL wrapper but a software
+GLES2 implementation with its own rasterizer (`src/rasterizer.c`), sampler
+(`src/sampler_2d.c`, default min filter `s2d_nearest_mipmap_linear`, texture
+completeness tracked in `is_complete_`) and fragment shader VM
+(`src/sl_execution.c`). `llvmpipe` and `softpipe` producing the same pixels
+therefore says nothing - Mesa is not involved. The standalone `mulle-nanovg` LUT
+demo runs on Mesa GLES3 instead, which is why it is clean.
+
+The per draw dump pins the artifact to one draw. For the five stop pill the body
+arrives in one draw (its interior becomes `(231, 65, 51)`), and the corner arc
+arrives in the *next* draw, which changes only 236 pixels in that region: the
+path start corner turns green, from `(17, 106, 34)` at the outer edge to
+`(14, 255, 31)` inside, while the far corner of the very same draw changes to
+`(70, 104, 209)`. The first stop of that gradient is `0.90, 0.20, 0.20` (red) and
+the last is `0.30, 0.35, 0.85` (blue violet), so the far end is roughly right
+and the start corner is a saturated green that no stop in the gradient contains.
+
+So it is not a stale or unbound texture - a single fringe only draw samples the
+same LUT correctly at one end of the path and wrongly at the path start. That
+points at how the fringe geometry feeds `d` for the LUT (`nvg__expandFill` gives
+convex fringes `lu`/`ru` 0.5 to 1 and duplicates `verts[0]`/`verts[1]` to loop
+the strip) or at aex-gl's sampler for the first fragment of the strip, not at the
+Canvas layer.
+
+Instrumenting aex-gl turned out to be easier than it first looked. The demo
+takes `mulle-aex-gl` from a git node in its sourcetree
+(`.mulle/etc/sourcetree/config`, `file:///home/src/srcO/MulleUI/mulle-aex-gl`),
+and mulle-fetch populates the stash by *hardlinking*, so the stash file and the
+repository file share one inode. Working tree edits are therefore visible in the
+stash immediately, with no commit and no fetch. The only trap is that
+`mulle-sde craft` does not recompile a dependency that is already in the craft
+order just because one of its sources got younger; you have to ask for it:
+
+```bash
+mulle-sde craft -q mulle-aex-gl      # -q skips the uptodate check
+strings "$(mulle-sde dependency-dir)/lib/libmulle-aex-gl.a" | grep AEX_DRAW_DUMP
+```
+
+`gl_es2_impl.c`'s `perform_draw()` already had a per draw framebuffer dump
+(`is_detailed_debug_frame_`, hard wired to `C:\temp\aex-debug`); it is now
+hooked to `AEX_DRAW_DUMP=<dir>` (uncommitted, in the aex-gl working tree) and
+works: one run of the kitchen sink demo writes 458 dumps (`draw-N.bmp`, 1280x800
+32 bit BGRA, plus eight 160x110 dumps from the offscreen passes), and drawing
+them down finds the offending draw as described above.
+
+Next is to log `u`, `v` and the sampled texel in `sampler_2d.c` for the stray
+fragments, to tell whether the wrong green comes from a bad `d` (geometry) or
+from the sample itself.
+
+### What the draw dump settled
+
+- The fringe pass really does run the LUT branch: replacing the fetch in the
+  type 6 shader with magenta turns the specks magenta too, `(195, 4, 199)` at the
+  corner against `(242, 0, 243)` in the body.
+- It is not a texture read. Building the LUT as a ramp (`R` = `u`) makes the
+  pill body a clean ramp, `R` 0 at the start to 209 near the end, while the
+  specks stay exactly `(20, 211, 37)` to `(14, 255, 31)`. Whatever produces them
+  does not use the LUT contents.
+- Tracing every fetch in `sampler_2d.c` shows none at all for those fragments,
+  and no green result from a 256x1 texture anywhere in the frame. The only
+  green fetches come from a 160x110 offscreen texture in a later draw.
+- Guarding the sampler against non finite coordinates changes nothing, so `d`
+  is not NaN either.
+
+That leaves aex-gl's shader VM: for those fragments the texture fetch appears
+not to execute and the following multiply uses a stale value. They belong to the
+looped first vertex of the strip (`nvg__expandFill` duplicates `verts[0]` and
+`verts[1]`), a degenerate triangle with undefined screen space derivatives -
+the usual trigger for a skipped, derivative based LOD fetch.
+
+Next: either make the VM initialise the fetch result and cope with a zero
+derivative, or stop emitting the degenerate loop triangle in `nvg__expandFill`.
+The second is testable from the nanovg side without understanding the VM.
+
+This is filed against the backend as
+`mulle-aex-gl/BUGREPORT-gradient-lut-stale-texel.md`, with the reproducer, the
+measurements above and a suggested fix.
+
+## Verification status
+
+- `demo/src/main-kitchen-sink.m` gradients panel now contains a 5 stop linear
+  gradient and a 6 stop hard stop gradient next to the two color gradients and
+  the gradient stroke. `mulle-sde craft` builds MulleCG, MulleCGNanovg,
+  MulleCGNanovgGL and the demo, `kitchen-sink` runs headless and writes
+  `demo/kitchen-sink.png`; the multi stop ramps, the hard stop banding and the
+  untouched two color gradients were inspected in that image.
+- `mulle-nanovg/demo/src/main-linux-gl-stops.c` now fills rounded rects, so it
+  reaches the same corner fringe. It could not be run after that change: the
+  demo project's full build fails to link freetype against png and zlib
+  (`png_set_longjmp_fn`, `inflateEnd` undefined), a pre-existing dependency
+  problem unrelated to gradients. The last image it produced, with plain rects,
+  was clean.
+- `test/10-first/gradient-stops.m` covers the Canvas side without a backend:
+  stop sorting for out of order inserts, the accessors, `innerColor`/
+  `outerColor` following the first and last stop, insertion order for
+  coincident (hard stop) offsets and stop collection on radial and box paints.
+  Run with `mulle-sde test run 10-first/gradient-stops.m`; expected output is
+  in `gradient-stops.stdout`. The whole suite (`mulle-sde test run`) is three
+  tests of which one fails: `10-first/noleak`, with "The runtime has no string
+  class loaded, so the %@ format is invalid". That is unrelated to gradients
+  and failed before this work.
+- Every mulle-sde project has its own cache, kitchen, stash and dependency
+  directory, and it only rebuilds a dependency when told to. `demo` and `test`
+  are separate projects (`var/cache/sde/demo-ead40665` and
+  `var/cache/sde/MulleGraphicsCanvas-test-253cf382`), so a dependency rebuilt
+  in one is still the old one in the other. Rebuild one dependency with
+  `mulle-sde craft -q <name>`; rebuild a project with `mulle-sde clean all` or,
+  in the test project, `mulle-sde test clean all` then `mulle-sde test craft`.
+  A plain `mulle-sde clean` inside `test/` is refused with "Use mulle-sde test
+  clean instead".
+- The nanovg header is installed as a *copy* by MulleCG
+  (`dependency/Debug/include/mulle-nanovg/nanovg_gl.h`), so after editing a
+  nanovg header the chain to rebuild is MulleCG, then MulleCGNanovg and
+  MulleCGNanovgGL, then the project. `-q` still respects the build system's
+  timestamps: restoring a reverted file with `cp -p` keeps the old mtime and
+  nothing recompiles, so `touch` the file before crafting.
+- `CGContextSetFillLinearGradientStops` is a `static inline` in
+  `CGContext+Drawing.h`, so looking for it in `nm` output is meaningless. Check
+  the header, or `mulle-sde dependency source-dir <name>`. After the clean the
+  test project's stash of MulleCG does contain the call
+  (`src/CGGradient+CGPaintable.m`) and its `libMulleCG.so` comes from that
+  rebuild.
+- `_CGMultiColorGradient`'s new paintable path compiles but is not exercised
+  at runtime by anything yet: the Canvas demo uses `MulleGraphicsCanvasPaint`,
+  not `CGGradient`. It needs a `MulleGraphics`/`MulleUI` draw or a MulleCG test
+  before it can be called verified.
+- `mulle-sde check`/`craft` in `mulle-nanovg` itself can still fail in
+  sourcetree sync: the entry `src/stb_image_resize2.h` deletes the file and
+  re-fetches `https://raw.githubusercontent.com/nothings/stb/master/stb_image_resize2.h`,
+  which returns 404 on all URL variants (other stb files return 200). The file
+  was restored from git; the sourcetree URL needs fixing before the next
+  clean/sync of that project.

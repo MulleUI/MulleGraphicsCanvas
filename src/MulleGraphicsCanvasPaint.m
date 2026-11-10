@@ -40,6 +40,8 @@
 #import <MulleCG/CGContext+Drawing.h>
 #import <MulleCG/CGTypes.h>
 
+#include <stdlib.h>
+
 
 @implementation MulleGraphicsCanvasPaint
 
@@ -123,14 +125,129 @@
 }
 
 
+- (void) dealloc
+{
+   free( _stops);
+   [super dealloc];
+}
+
+
+// Keeps the stops sorted by offset. Stops with the same offset keep their
+// insertion order, which makes a later stop override an earlier one.
 - (void) addColorStop:(CGFloat) offset
                 color:(CGColor) color
 {
-   if( offset == 0.0)
-      [self setInnerColor:color];
+   struct MulleGraphicsCanvasPaintStop   *stops;
+   NSUInteger                            capacity;
+   NSUInteger                            i;
+
+   if( _nStops == _cStops)
+   {
+      capacity = _cStops ? _cStops * 2 : 4;
+      stops    = realloc( _stops, capacity * sizeof( *stops));
+      if( ! stops)
+         return;
+      _stops  = stops;
+      _cStops = capacity;
+   }
+
+   for( i = _nStops; i > 0 && _stops[ i - 1].offset > offset; i--)
+      _stops[ i] = _stops[ i - 1];
+
+   _stops[ i].offset = offset;
+   _stops[ i].color  = color;
+   _nStops++;
+
+   // keep the two color fallback in sync with the stops
+   [self setInnerColor:_stops[ 0].color];
+   [self setOuterColor:_stops[ _nStops - 1].color];
+}
+
+
+- (NSUInteger) numberOfColorStops
+{
+   return( _nStops);
+}
+
+
+- (CGFloat) offsetOfColorStopAtIndex:(NSUInteger) index
+{
+   if( index >= _nStops)
+      abort();
+   return( _stops[ index].offset);
+}
+
+
+- (CGColor) colorOfColorStopAtIndex:(NSUInteger) index
+{
+   if( index >= _nStops)
+      abort();
+   return( _stops[ index].color);
+}
+
+
+//
+// Applies a linear gradient. Up to 2 stops use the analytic two color path,
+// more stops are handed to the backend as a stop table.
+//
+static void   applyLinearGradientStops( MulleGraphicsCanvasPaint *paint,
+                                        CGContext *context,
+                                        BOOL stroke)
+{
+   CGColor      stackColors[ 16];
+   CGFloat      stackLocations[ 16];
+   CGColor      *colors;
+   CGFloat      *locations;
+   NSUInteger   count;
+   NSUInteger   i;
+
+   count = [paint numberOfColorStops];
+   if( count <= 2)
+   {
+      if( stroke)
+         CGContextSetStrokeLinearGradient( context, [paint start], [paint end],
+                                           [paint innerColor], [paint outerColor]);
+      else
+         CGContextSetFillLinearGradient( context, [paint start], [paint end],
+                                         [paint innerColor], [paint outerColor]);
+      return;
+   }
+
+   if( count <= 16)
+   {
+      colors    = stackColors;
+      locations = stackLocations;
+   }
    else
-      if( offset == 1.0)
-         [self setOuterColor:color];
+   {
+      colors    = malloc( count * sizeof( CGColor));
+      locations = malloc( count * sizeof( CGFloat));
+      if( ! colors || ! locations)
+      {
+         free( colors);
+         free( locations);
+         return;
+      }
+   }
+
+   for( i = 0; i < count; i++)
+   {
+      colors[ i]    = [paint colorOfColorStopAtIndex:i];
+      locations[ i] = [paint offsetOfColorStopAtIndex:i];
+   }
+
+   if( stroke)
+      CGContextSetStrokeLinearGradientStops( context, [paint start], [paint end],
+                                             colors, locations, count);
+   else
+      CGContextSetFillLinearGradientStops( context, [paint start], [paint end],
+                                           colors, locations, count);
+
+   if( colors != stackColors)
+   {
+      free( colors);
+      free( locations);
+   }
 }
 
 
@@ -139,7 +256,7 @@
    switch( _type)
    {
    case MulleGraphicsCanvasPaintLinearGradient :
-      CGContextSetFillLinearGradient( context, _start, _end, _innerColor, _outerColor);
+      applyLinearGradientStops( self, context, NO);
       break;
    case MulleGraphicsCanvasPaintRadialGradient :
       CGContextSetFillRadialGradient( context,
@@ -162,7 +279,7 @@
    switch( _type)
    {
    case MulleGraphicsCanvasPaintLinearGradient :
-      CGContextSetStrokeLinearGradient( context, _start, _end, _innerColor, _outerColor);
+      applyLinearGradientStops( self, context, YES);
       break;
    case MulleGraphicsCanvasPaintRadialGradient :
       CGContextSetStrokeRadialGradient( context,

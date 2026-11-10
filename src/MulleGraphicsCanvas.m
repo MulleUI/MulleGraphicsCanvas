@@ -1110,6 +1110,7 @@ static int   textureFlagsForRepetition( char *repetition, int imageFlags)
 {
    CGContextReset( _context);
    [self resetScissor];
+   [self resetClip];
    [self clearRect:CGRectMake( 0.0, 0.0, _width, _height)];
 }
 
@@ -2166,6 +2167,30 @@ counterClockwise:NO];
 - (void) resetScissor
 {
    CGContextResetScissor( _context);
+}
+
+
+- (void) clip
+{
+   CGContextClip( _context);
+}
+
+
+- (void) clipPath:(MulleGraphicsCanvasPath *) path
+{
+   if( ! path)
+      return;
+
+   CGContextBeginPath( _context);
+   CGContextAddCGPath( _context, [path path]);
+   CGContextClip( _context);
+   restore_context_path( _context, _path);
+}
+
+
+- (void) resetClip
+{
+   CGContextResetClip( _context);
 }
 
 @end

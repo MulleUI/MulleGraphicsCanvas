@@ -37,6 +37,13 @@
 @class CGContext;
 
 
+struct MulleGraphicsCanvasPaintStop
+{
+   CGFloat   offset;
+   CGColor   color;
+};
+
+
 typedef NS_ENUM( int, MulleGraphicsCanvasPaintType)
 {
    MulleGraphicsCanvasPaintLinearGradient,
@@ -77,6 +84,9 @@ typedef NS_ENUM( int, MulleGraphicsCanvasPaintType)
    CGFloat    _innerRadius;
    CGColor    _innerColor;
    CGColor    _outerColor;
+   struct MulleGraphicsCanvasPaintStop   *_stops;
+   NSUInteger _nStops;
+   NSUInteger _cStops;
    CGTextureID _textureID;
    float      _angle;
    float      _alpha;
@@ -111,6 +121,11 @@ typedef NS_ENUM( int, MulleGraphicsCanvasPaintType)
 
 - (void) addColorStop:(CGFloat) offset
                 color:(CGColor) color;
+
+// number of color stops added so far, 0 if none
+- (NSUInteger) numberOfColorStops;
+- (CGFloat) offsetOfColorStopAtIndex:(NSUInteger) index;
+- (CGColor) colorOfColorStopAtIndex:(NSUInteger) index;
 
 - (void) applyFillToContext:(CGContext *) context;
 - (void) applyStrokeToContext:(CGContext *) context;

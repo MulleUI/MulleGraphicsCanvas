@@ -44,6 +44,12 @@
 #define PANEL_WIDTH    400
 #define PANEL_HEIGHT   218
 
+// The paths panel borrows 50 pixels from the transforms panel, so the path
+// clip example gets a full size star.
+#define PANEL_HEIGHT_PATHS       268
+#define PANEL_HEIGHT_TRANSFORMS  168
+#define PANEL_Y1_TRANSFORMS      (PANEL_Y0 + PANEL_HEIGHT_PATHS + 32)
+
 
 @interface CanvasKitchenSinkSurface : NSObject < UIOSGraphicsContext>
 {
@@ -110,6 +116,12 @@ static void   set_stroke( MulleGraphicsCanvas *canvas, CGFloat r, CGFloat g,
 static CGRect   panel_rect( CGFloat x, CGFloat y)
 {
    return( CGRectMake( x, y, PANEL_WIDTH, PANEL_HEIGHT));
+}
+
+
+static CGRect   panel_rect_height( CGFloat x, CGFloat y, CGFloat height)
+{
+   return( CGRectMake( x, y, PANEL_WIDTH, height));
 }
 
 
@@ -446,6 +458,49 @@ static void   draw_gradients( MulleGraphicsCanvas *canvas, CGRect rect)
                  y:y + 96.0];
    [canvas stroke];
    [canvas setLineCapUTF8String:"butt"];
+
+   // multi stop linear gradients
+   box = CGRectMake( x, y + 122.0, 176.0, 44.0);
+   paint = [MulleGraphicsCanvasPaint linearGradientWithStart:box.origin
+                                                         end:CGPointMake( box.origin.x + box.size.width,
+                                                                          box.origin.y)];
+   [paint addColorStop:0.0
+                  color:rgba( 0.90, 0.20, 0.20, 1.0)];
+   [paint addColorStop:0.25
+                  color:rgba( 0.95, 0.75, 0.20, 1.0)];
+   [paint addColorStop:0.5
+                  color:rgba( 0.30, 0.80, 0.35, 1.0)];
+   [paint addColorStop:0.75
+                  color:rgba( 0.25, 0.70, 0.90, 1.0)];
+   [paint addColorStop:1.0
+                  color:rgba( 0.30, 0.35, 0.85, 1.0)];
+   [canvas setFillPaint:paint];
+   [canvas beginPath];
+   [canvas roundRect:box
+              radius:10.0];
+   [canvas fill];
+
+   box = CGRectMake( x + 192.0, y + 122.0, 176.0, 44.0);
+   paint = [MulleGraphicsCanvasPaint linearGradientWithStart:box.origin
+                                                         end:CGPointMake( box.origin.x + box.size.width,
+                                                                          box.origin.y)];
+   [paint addColorStop:0.0
+                  color:rgba( 0.10, 0.10, 0.14, 1.0)];
+   [paint addColorStop:0.33
+                  color:rgba( 0.10, 0.10, 0.14, 1.0)];
+   [paint addColorStop:0.33
+                  color:rgba( 0.95, 0.80, 0.30, 1.0)];
+   [paint addColorStop:0.66
+                  color:rgba( 0.95, 0.80, 0.30, 1.0)];
+   [paint addColorStop:0.66
+                  color:rgba( 0.30, 0.55, 0.95, 1.0)];
+   [paint addColorStop:1.0
+                  color:rgba( 0.30, 0.55, 0.95, 1.0)];
+   [canvas setFillPaint:paint];
+   [canvas beginPath];
+   [canvas roundRect:box
+              radius:10.0];
+   [canvas fill];
 }
 
 
@@ -458,9 +513,13 @@ static void   draw_paths( MulleGraphicsCanvas *canvas, CGRect rect)
    BOOL                       miss;
    CGFloat                    cx;
    CGFloat                    cy;
+   CGFloat                    clipcx;
+   CGFloat                    clipcy;
+   CGFloat                    angle;
+   int                        i;
 
-   cx = rect.origin.x + 92.0;
-   cy = rect.origin.y + 108.0;
+   cx = rect.origin.x + 84.0;
+   cy = rect.origin.y + 92.0;
    star = [MulleGraphicsCanvasPath pathWithSVGString:"M 0 -52 L 15 -16 L 54 -16 L 23 7 L 34 48 L 0 26 L -34 48 L -23 7 L -54 -16 L -15 -16 Z"];
 
    paint = [MulleGraphicsCanvasPaint linearGradientWithStart:CGPointMake( cx - 50.0, cy - 50.0)
@@ -501,41 +560,41 @@ static void   draw_paths( MulleGraphicsCanvas *canvas, CGRect rect)
    [canvas setLineWidth:3.0];
    [canvas setLineCapUTF8String:"round"];
    [canvas beginPath];
-   [canvas moveToX:rect.origin.x + 190.0
-                 y:cy - 44.0];
-   [canvas quadraticCurveToCX:rect.origin.x + 230.0
-                           cY:cy - 100.0
-                            x:rect.origin.x + 268.0
-                            y:cy - 44.0];
-   [canvas quadraticCurveToCX:rect.origin.x + 306.0
-                           cY:cy + 12.0
-                            x:rect.origin.x + 346.0
-                            y:cy - 44.0];
+   [canvas moveToX:rect.origin.x + 180.0
+                 y:rect.origin.y + 62.0];
+   [canvas quadraticCurveToCX:rect.origin.x + 220.0
+                           cY:rect.origin.y + 6.0
+                            x:rect.origin.x + 258.0
+                            y:rect.origin.y + 62.0];
+   [canvas quadraticCurveToCX:rect.origin.x + 296.0
+                           cY:rect.origin.y + 118.0
+                            x:rect.origin.x + 338.0
+                            y:rect.origin.y + 62.0];
    [canvas stroke];
 
    set_stroke( canvas, 0.95, 0.35, 0.85, 1.0);
    [canvas beginPath];
-   [canvas moveToX:rect.origin.x + 190.0
-                 y:cy + 8.0];
-   [canvas bezierCurveToC1X:rect.origin.x + 220.0
-                          c1Y:cy - 40.0
-                          c2X:rect.origin.x + 250.0
-                          c2Y:cy + 58.0
-                            x:rect.origin.x + 280.0
-                            y:cy + 8.0];
-   [canvas bezierCurveToC1X:rect.origin.x + 310.0
-                          c1Y:cy - 40.0
-                          c2X:rect.origin.x + 330.0
-                          c2Y:cy + 58.0
-                            x:rect.origin.x + 360.0
-                            y:cy + 8.0];
+   [canvas moveToX:rect.origin.x + 180.0
+                 y:rect.origin.y + 112.0];
+   [canvas bezierCurveToC1X:rect.origin.x + 210.0
+                          c1Y:rect.origin.y + 70.0
+                          c2X:rect.origin.x + 240.0
+                          c2Y:rect.origin.y + 164.0
+                            x:rect.origin.x + 270.0
+                            y:rect.origin.y + 112.0];
+   [canvas bezierCurveToC1X:rect.origin.x + 300.0
+                          c1Y:rect.origin.y + 70.0
+                          c2X:rect.origin.x + 320.0
+                          c2Y:rect.origin.y + 164.0
+                            x:rect.origin.x + 350.0
+                            y:rect.origin.y + 112.0];
    [canvas stroke];
 
    set_fill( canvas, 0.15, 0.75, 0.55, 0.85);
    [canvas beginPath];
-   [canvas arcX:rect.origin.x + 214.0
-              y:cy + 50.0
-         radius:24.0
+   [canvas arcX:rect.origin.x + 204.0
+              y:rect.origin.y + 150.0
+         radius:22.0
      startAngle:0.2
        endAngle:M_PI * 1.55
 counterClockwise:NO];
@@ -546,9 +605,9 @@ counterClockwise:NO];
 
    [canvas beginPath];
    [canvas ellipseX:rect.origin.x + 300.0
-                 y:cy + 50.0
-                rx:40.0
-                ry:17.0
+                 y:rect.origin.y + 152.0
+                rx:38.0
+                ry:16.0
            rotation:0.45
          startAngle:0.0
            endAngle:TWO_PI - 0.000001
@@ -557,16 +616,74 @@ counterClockwise:NO];
    [canvas fill];
    [canvas stroke];
 
+   // Arbitrary path clip in the lower half of the panel: the gradient is
+   // filled into a box, but clipped to a pacman path, and the stripes are cut
+   // off at the pacman edge. Same technique as --clip.
+   clipcx = rect.origin.x + 96.0;
+   clipcy = rect.origin.y + 196.0;
+
+   paint = [MulleGraphicsCanvasPaint linearGradientWithStart:CGPointMake( clipcx - 40.0, clipcy - 40.0)
+                                                         end:CGPointMake( clipcx + 40.0, clipcy + 40.0)];
+   [paint addColorStop:0.0
+                  color:rgba( 0.10, 0.85, 1.0, 1.0)];
+   [paint addColorStop:0.55
+                  color:rgba( 0.55, 0.35, 1.0, 1.0)];
+   [paint addColorStop:1.0
+                  color:rgba( 0.95, 0.15, 0.55, 1.0)];
+
+   [canvas save];
    [canvas beginPath];
-   [canvas moveToX:rect.origin.x + 24.0
-                 y:rect.origin.y + 186.0];
-   [canvas arcToX1:rect.origin.x + 64.0
-                y1:rect.origin.y + 186.0
-                x2:rect.origin.x + 64.0
-                y2:rect.origin.y + 158.0
-            radius:16.0];
-   [canvas lineToX:rect.origin.x + 120.0
-                 y:rect.origin.y + 158.0];
+   [canvas moveToX:clipcx
+                 y:clipcy];
+   angle = 0.42;                 // mouth half angle, opening to the right
+   [canvas lineToX:clipcx + cos( angle) * 34.0
+                 y:clipcy + sin( angle) * 34.0];
+   [canvas arcX:clipcx
+              y:clipcy
+         radius:34.0
+     startAngle:angle
+       endAngle:TWO_PI - angle
+counterClockwise:NO];
+   [canvas closePath];
+   [canvas clip];
+
+   [canvas setFillPaint:paint];
+   [canvas beginPath];
+   [canvas roundRect:CGRectMake( clipcx - 42.0, clipcy - 42.0, 84.0, 84.0)
+              radius:6.0];
+   [canvas fill];
+
+   set_stroke( canvas, 1.0, 1.0, 1.0, 0.42);
+   [canvas setLineWidth:2.5];
+   [canvas beginPath];
+   for( i = -3; i <= 3; i++)
+   {
+      [canvas moveToX:clipcx - 46.0
+                    y:clipcy + (CGFloat) i * 12.0];
+      [canvas lineToX:clipcx + 46.0
+                    y:clipcy + (CGFloat) i * 12.0 + 22.0];
+   }
+   [canvas stroke];
+   [canvas restore];
+
+   [canvas setFontSize:9.5];
+   [canvas setTextAlignUTF8String:"left"];
+   [canvas setTextBaselineUTF8String:"bottom"];
+   set_fill( canvas, 0.55, 0.68, 0.82, 1.0);
+   [canvas fillTextUTF8String:"clip path"
+                           x:clipcx + 50.0
+                           y:clipcy + 8.0];
+
+   [canvas beginPath];
+   [canvas moveToX:rect.origin.x + 184.0
+                 y:rect.origin.y + 232.0];
+   [canvas arcToX1:rect.origin.x + 220.0
+                y1:rect.origin.y + 232.0
+                x2:rect.origin.x + 220.0
+                y2:rect.origin.y + 206.0
+            radius:14.0];
+   [canvas lineToX:rect.origin.x + 310.0
+                 y:rect.origin.y + 206.0];
    set_stroke( canvas, 1.0, 0.85, 0.25, 1.0);
    [canvas setLineWidth:3.0];
    [canvas stroke];
@@ -588,8 +705,8 @@ counterClockwise:NO];
    [canvas setTextAlignUTF8String:"left"];
    [canvas setTextBaselineUTF8String:"bottom"];
    set_fill( canvas, 0.55, 0.68, 0.82, 1.0);
-   [canvas fillTextUTF8String:hit && ! miss ? "SVG path, curves, arcs, arcTo, hit test: in"
-                                            : "SVG path, curves, arcs, arcTo, hit test: OUT"
+   [canvas fillTextUTF8String:hit && ! miss ? "SVG path, curves, arcs, arcTo, hit test: in, clip path"
+                                            : "SVG path, curves, arcs, arcTo, hit test: OUT, clip path"
                            x:rect.origin.x + 16.0
                            y:rect.origin.y + rect.size.height - 12.0];
 }
@@ -787,7 +904,7 @@ static void   draw_transforms( MulleGraphicsCanvas *canvas, CGRect rect)
    CGFloat   i;
 
    cx = rect.origin.x + rect.size.width / 2.0;
-   cy = rect.origin.y + 116.0;
+   cy = rect.origin.y + 84.0;
 
    [canvas save];
    [canvas translateX:cx
@@ -802,10 +919,10 @@ static void   draw_transforms( MulleGraphicsCanvas *canvas, CGRect rect)
    {
       set_fill( canvas, 0.15 + 0.28 * i, 0.55, 1.0 - 0.20 * i, 0.85);
       [canvas beginPath];
-      [canvas roundRect:CGRectMake( -90.0 + i * 24.0,
-                                    -54.0 + i * 18.0,
-                                    116.0, 58.0)
-                 radius:12.0];
+      [canvas roundRect:CGRectMake( -84.0 + i * 22.0,
+                                    -46.0 + i * 15.0,
+                                    100.0, 50.0)
+                 radius:11.0];
       [canvas fill];
    }
    [canvas restore];
@@ -816,20 +933,20 @@ static void   draw_transforms( MulleGraphicsCanvas *canvas, CGRect rect)
                        c:0.0
                        d:1.0
                        e:rect.origin.x + 16.0
-                       f:rect.origin.y + 40.0];
+                       f:rect.origin.y + rect.size.height - 42.0];
    set_fill( canvas, 0.25, 0.35, 0.52, 1.0);
-   [canvas fillRect:CGRectMake( 0.0, 0.0, 36.0, 36.0)];
+   [canvas fillRect:CGRectMake( 0.0, 0.0, 26.0, 26.0)];
    set_stroke( canvas, 0.82, 0.92, 1.0, 0.9);
    [canvas setLineWidth:1.0];
    [canvas beginPath];
    [canvas moveToX:0.0
                  y:0.0];
-   [canvas lineToX:36.0
-                 y:36.0];
-   [canvas moveToX:36.0
+   [canvas lineToX:26.0
+                 y:26.0];
+   [canvas moveToX:26.0
                  y:0.0];
    [canvas lineToX:0.0
-                 y:36.0];
+                 y:26.0];
    [canvas stroke];
    [canvas resetTransform];
    [canvas restore];
@@ -838,8 +955,8 @@ static void   draw_transforms( MulleGraphicsCanvas *canvas, CGRect rect)
    [canvas setTextAlignUTF8String:"left"];
    [canvas setTextBaselineUTF8String:"bottom"];
    set_fill( canvas, 0.55, 0.68, 0.82, 1.0);
-   [canvas fillTextUTF8String:"save/restore, translate, rotate, scale, skew, setTransform"
-                           x:rect.origin.x + 16.0
+   [canvas fillTextUTF8String:"translate, rotate, scale, skew, setTransform"
+                           x:rect.origin.x + 50.0
                            y:rect.origin.y + rect.size.height - 12.0];
 }
 
@@ -1129,6 +1246,101 @@ static void   draw_footer( MulleGraphicsCanvas *canvas, CGFloat t)
 }
 
 
+static int   g_draw_clip_mode;
+static int   g_clip_hard_mode;
+
+
+//
+// Exercises path clipping: the same gradient box twice, once unclipped as a
+// control, once clipped to a ten point star. The star is concave, so it also
+// checks that the mask is filled with proper (even odd) coverage.
+//
+static void   draw_clip_frame( MulleGraphicsCanvas *canvas)
+{
+   MulleGraphicsCanvasPaint   *paint;
+   CGRect                     control;
+   CGRect                     clipped;
+   CGFloat                    cx;
+   CGFloat                    cy;
+   CGFloat                    r;
+   CGFloat                    angle;
+   int                        i;
+
+   [canvas reset];
+   [canvas setFontFaceUTF8String:"sans"];
+   [canvas setShapeAntiAlias:YES];
+
+   draw_background( canvas, 1.0);
+   draw_title( canvas, 1.0);
+
+   control = CGRectMake( 80.0, 220.0, 400.0, 280.0);
+   clipped = CGRectMake( 640.0, 220.0, 400.0, 280.0);
+   cx      = clipped.origin.x + clipped.size.width * 0.5;
+   cy      = clipped.origin.y + clipped.size.height * 0.5;
+
+   paint = [MulleGraphicsCanvasPaint linearGradientWithStart:control.origin
+                                                         end:CGPointMake( control.origin.x + control.size.width,
+                                                                          control.origin.y + control.size.height)];
+   [paint addColorStop:0.0
+                  color:rgba( 0.10, 0.85, 1.0, 1.0)];
+   [paint addColorStop:1.0
+                  color:rgba( 0.95, 0.15, 0.55, 1.0)];
+
+   // control, no clip
+   [canvas setFillPaint:paint];
+   [canvas beginPath];
+   [canvas roundRect:control
+              radius:10.0];
+   [canvas fill];
+
+   // the same colors mapped onto this box, clipped to a star
+   paint = [MulleGraphicsCanvasPaint linearGradientWithStart:clipped.origin
+                                                         end:CGPointMake( clipped.origin.x + clipped.size.width,
+                                                                          clipped.origin.y + clipped.size.height)];
+   [paint addColorStop:0.0
+                  color:rgba( 0.10, 0.85, 1.0, 1.0)];
+   [paint addColorStop:1.0
+                  color:rgba( 0.95, 0.15, 0.55, 1.0)];
+
+   [canvas save];
+   [canvas beginPath];
+   for( i = 0; i < 10; i++)
+   {
+      angle = -M_PI / 2.0 + (CGFloat) i * (TWO_PI / 10.0);
+      r     = (i & 1) ? 55.0 : 125.0;
+      if( i == 0)
+         [canvas moveToX:cx + cos( angle) * r
+                       y:cy + sin( angle) * r];
+      else
+         [canvas lineToX:cx + cos( angle) * r
+                       y:cy + sin( angle) * r];
+   }
+   [canvas closePath];
+   if( g_clip_hard_mode)
+      [canvas setShapeAntiAlias:NO];   // hard clip edge, restored below
+   [canvas clip];
+
+   [canvas setFillPaint:paint];
+   [canvas beginPath];
+   [canvas roundRect:clipped
+              radius:10.0];
+   [canvas fill];
+   [canvas restore];
+
+   [canvas setFontSize:14.0];
+   [canvas setTextAlignUTF8String:"center"];
+   [canvas setTextBaselineUTF8String:"top"];
+   set_fill( canvas, 0.78, 0.86, 1.0, 1.0);
+   [canvas fillTextUTF8String:"no clip"
+                           x:control.origin.x + control.size.width * 0.5
+                           y:control.origin.y + control.size.height + 16.0];
+   [canvas fillTextUTF8String:g_clip_hard_mode ? "clip to star path, hard edges"
+                                               : "clip to star path"
+                           x:clipped.origin.x + clipped.size.width * 0.5
+                           y:clipped.origin.y + clipped.size.height + 16.0];
+}
+
+
 static void   draw_frame( MulleGraphicsCanvas *canvas, CGImage *image, CGFloat t)
 {
    CGFloat   mx;
@@ -1152,8 +1364,8 @@ static void   draw_frame( MulleGraphicsCanvas *canvas, CGImage *image, CGFloat t
    draw_gradients( canvas, panel_rect( PANEL_X1, PANEL_Y0));
    panel_end( canvas);
 
-   panel_begin( canvas, panel_rect( PANEL_X2, PANEL_Y0), "paths");
-   draw_paths( canvas, panel_rect( PANEL_X2, PANEL_Y0));
+   panel_begin( canvas, panel_rect_height( PANEL_X2, PANEL_Y0, PANEL_HEIGHT_PATHS), "paths");
+   draw_paths( canvas, panel_rect_height( PANEL_X2, PANEL_Y0, PANEL_HEIGHT_PATHS));
    panel_end( canvas);
 
    panel_begin( canvas, panel_rect( PANEL_X0, PANEL_Y1), "rectangles");
@@ -1164,8 +1376,8 @@ static void   draw_frame( MulleGraphicsCanvas *canvas, CGImage *image, CGFloat t
    draw_lines( canvas, panel_rect( PANEL_X1, PANEL_Y1));
    panel_end( canvas);
 
-   panel_begin( canvas, panel_rect( PANEL_X2, PANEL_Y1), "transforms");
-   draw_transforms( canvas, panel_rect( PANEL_X2, PANEL_Y1));
+   panel_begin( canvas, panel_rect_height( PANEL_X2, PANEL_Y1_TRANSFORMS, PANEL_HEIGHT_TRANSFORMS), "transforms");
+   draw_transforms( canvas, panel_rect_height( PANEL_X2, PANEL_Y1_TRANSFORMS, PANEL_HEIGHT_TRANSFORMS));
    panel_end( canvas);
 
    panel_begin( canvas, panel_rect( PANEL_X0, PANEL_Y2), "text");
@@ -1229,7 +1441,10 @@ static int   write_frames( CGContext *context, MulleGraphicsCanvas *canvas,
          frameInfo = CGFrameInfoFBMake( CGPixelSizeMake( CANVAS_WIDTH, CANVAS_HEIGHT),
                                         1.0, 1.0);
          [context beginRender:&frameInfo];
-         draw_frame( canvas, image, t);
+         if( g_draw_clip_mode)
+            draw_clip_frame( canvas);
+         else
+            draw_frame( canvas, image, t);
          [context endRender];
       }
 
@@ -1293,7 +1508,18 @@ int   main( int argc, char *argv[])
             frames = 1;
          continue;
       }
-      fprintf( stderr, "usage: %s [--output file.png] [--frames count]\n", argv[ 0]);
+      if( ! strcmp( argv[ i], "--clip"))
+      {
+         g_draw_clip_mode = 1;
+         continue;
+      }
+      if( ! strcmp( argv[ i], "--clip-hard"))
+      {
+         g_draw_clip_mode = 1;
+         g_clip_hard_mode = 1;
+         continue;
+      }
+      fprintf( stderr, "usage: %s [--output file.png] [--frames count] [--clip [--clip-hard]]\n", argv[ 0]);
       return( 1);
    }
 

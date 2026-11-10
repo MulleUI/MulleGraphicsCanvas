@@ -299,5 +299,13 @@ counterClockwise:(BOOL) counterClockwise;
 - (void) scissor:(CGRect) rect;
 - (void) intersectScissor:(CGRect) rect;
 - (void) resetScissor;
+// Clips subsequent drawing to the current path. Unlike a scissor, the clip can
+// be any shape. The edge is anti aliased while shape anti aliasing is on (the
+// default), and hard and stair stepped after setShapeAntiAlias:NO. The setting
+// belongs to the saved state, so a save/clip/restore does not leak it.
+- (void) clip;
+// Clips to a path that is not the current path. The current path survives.
+- (void) clipPath:(MulleGraphicsCanvasPath *) path;
+- (void) resetClip;
 
 @end
