@@ -33,4 +33,7 @@ test*/**/*.tmp.*
 
 # generated demo output
 kitchen-sink.png
+office*.png
+office.gif
+clip-*.png
 frames/

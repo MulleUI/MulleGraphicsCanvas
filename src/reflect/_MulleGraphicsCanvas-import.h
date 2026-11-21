@@ -27,21 +27,6 @@
 #import <MulleGraphics/MulleGraphics.h>   // MulleGraphics
 
 // To remove the following dependency (headers and library) completely:
-//   `mulle-sde dependency remove MulleCG`
-// (Use B034553B-6E2F-4821-BDA3-815B4F252806 instead of MulleCG, if there are duplicate entries)
-//
-// You can tweak the following #import with these commands:
-//    remove #import      : `mulle-sde dependency mark MulleCG no-header`
-//    rename              : `mulle-sde dependency|library set MulleCG include whatever.h`
-//    reorder             : `mulle-sde dependency move MulleCG <up|down>`
-//    toggle objc         : `mulle-sde dependency mark MulleCG [no-]import`
-//    toggle public       : `mulle-sde dependency mark MulleCG [no-]public`
-//    toggle optional     : `mulle-sde dependency mark MulleCG [no-]require`
-//    remove for platform : `mulle-sde dependency mark MulleCG no-platform-<uname>`
-//        (use `mulle-sourcetree-to-c --unames` to list known values)
-#import <MulleCG/MulleCG.h>   // MulleCG
-
-// To remove the following dependency (headers and library) completely:
 //   `mulle-sde dependency remove MulleImage`
 // (Use 97B8C9E7-6FF6-4C10-AF1B-8C3AB7A3D2FC instead of MulleImage, if there are duplicate entries)
 //

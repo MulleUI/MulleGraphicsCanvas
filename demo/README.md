@@ -14,6 +14,25 @@ mulle-sde run kitchen-sink
 This writes `kitchen-sink.png`. Use `--output file.png` to choose another
 file, or `--frames N` to write `frames/kitchen-sink-NNN.png`.
 
+## Office walk
+
+`office` is a tiny software-3D scene on top of the Canvas 2D API. A
+perspective camera projects a cubicle farm, and little yellow stick figures
+walk in and out of the cubicles on looping routes. Everything is drawn with
+the same `MulleGraphicsCanvas` calls you would use for 2D Canvas work.
+
+> The live-window version of this scene now lives in
+> `../MulleGraphicsWebGL/demo-uios` and builds as the `office` executable.
+
+``` sh
+mulle-sde craft
+mulle-sde run office
+```
+
+This writes `office.png`. Use `--time seconds` to pick the still frame, or
+`--frames N` to write `frames/office-NNN.png` (24 fps) for an animation.
+`office.gif` in this directory is a generated example.
+
 The project is configured for the aex-gl backend in
 `.mulle/etc/sourcetree/aex-gl`.
 

@@ -15,4 +15,5 @@ set( SOURCES
 ../src/MulleGraphicsCanvasPath.m
 ../src/MulleGraphicsCanvas.m
 src/main-kitchen-sink.m
+src/main-office.m
 )

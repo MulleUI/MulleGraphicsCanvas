@@ -27,21 +27,6 @@
 #import <MulleGraphics/MulleGraphics.h>   // MulleGraphics
 
 // To remove the following dependency (headers and library) completely:
-//   `mulle-sde dependency remove MulleCG`
-// (Use 5F4A2E89-79A0-4D0E-9665-4593B90A38C4 instead of MulleCG, if there are duplicate entries)
-//
-// You can tweak the following #import with these commands:
-//    remove #import      : `mulle-sde dependency mark MulleCG no-header`
-//    rename              : `mulle-sde dependency|library set MulleCG include whatever.h`
-//    reorder             : `mulle-sde dependency move MulleCG <up|down>`
-//    toggle objc         : `mulle-sde dependency mark MulleCG [no-]import`
-//    toggle public       : `mulle-sde dependency mark MulleCG [no-]public`
-//    toggle optional     : `mulle-sde dependency mark MulleCG [no-]require`
-//    remove for platform : `mulle-sde dependency mark MulleCG no-platform-<uname>`
-//        (use `mulle-sourcetree-to-c --unames` to list known values)
-#import <MulleCG/MulleCG.h>   // MulleCG
-
-// To remove the following dependency (headers and library) completely:
 //   `mulle-sde dependency remove MulleImage`
 // (Use B2A9D015-400B-465E-B9A1-B7E670B48DD1 instead of MulleImage, if there are duplicate entries)
 //
@@ -55,21 +40,6 @@
 //    remove for platform : `mulle-sde dependency mark MulleImage no-platform-<uname>`
 //        (use `mulle-sourcetree-to-c --unames` to list known values)
 #import <MulleImage/MulleImage.h>   // MulleImage
-
-// To remove the following dependency (headers and library) completely:
-//   `mulle-sde dependency remove MulleCGNanovg`
-// (Use A604BA44-3900-45A7-AB38-82AD8922DABB instead of MulleCGNanovg, if there are duplicate entries)
-//
-// You can tweak the following #import with these commands:
-//    remove #import      : `mulle-sde dependency mark MulleCGNanovg no-header`
-//    rename              : `mulle-sde dependency|library set MulleCGNanovg include whatever.h`
-//    reorder             : `mulle-sde dependency move MulleCGNanovg <up|down>`
-//    toggle objc         : `mulle-sde dependency mark MulleCGNanovg [no-]import`
-//    toggle public       : `mulle-sde dependency mark MulleCGNanovg [no-]public`
-//    toggle optional     : `mulle-sde dependency mark MulleCGNanovg [no-]require`
-//    remove for platform : `mulle-sde dependency mark MulleCGNanovg no-platform-<uname>`
-//        (use `mulle-sourcetree-to-c --unames` to list known values)
-#import <MulleCGNanovg/MulleCGNanovg.h>   // MulleCGNanovg
 
 // To remove the following dependency (headers and library) completely:
 //   `mulle-sde dependency remove MulleCGNanovgGL`
