@@ -222,7 +222,7 @@ Canvas layer.
 
 Instrumenting aex-gl turned out to be easier than it first looked. The demo
 takes `mulle-aex-gl` from a git node in its sourcetree
-(`.mulle/etc/sourcetree/config`, `file:///home/src/srcO/MulleUI/mulle-aex-gl`),
+(`.mulle/etc/sourcetree/config`, `https://github.com/MulleUI/mulle-aex-gl.git`),
 and mulle-fetch populates the stash by *hardlinking*, so the stash file and the
 repository file share one inode. Working tree edits are therefore visible in the
 stash immediately, with no commit and no fetch. The only trap is that
